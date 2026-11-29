@@ -222,7 +222,10 @@ export class Cena {
             ids.add(dto.id);
             const existente = this.visuais.get(dto.id);
             if (existente) {
-                const sendoArrastado = this.modo === 'mover' && (this.selecionadoId === dto.id || this.grupoInicio.has(dto.id));
+                const sendoArrastado =
+                    (this.modo === 'mover' && (this.selecionadoId === dto.id || this.grupoInicio.has(dto.id))) ||
+                    ((this.modo === 'redimensionar' || this.modo === 'rotacionar') && this.selecionadoId === dto.id) ||
+                    (this.animacao !== null && this.selecionadoId === dto.id);
                 if (!sendoArrastado) {
                     const anim = this.animacoesTokens.get(dto.id);
                     if (anim && Math.hypot(anim.para.x - dto.x, anim.para.y - dto.y) <= 2) {
@@ -1173,9 +1176,17 @@ export class Cena {
 
         const guia = this.alvoEncaixe;
         if (guia && this.modo === 'redimensionar') {
-            g.rect(guia.x!, guia.y!, guia.largura!, guia.altura!)
-                .fill({ color: 0xd4a843, alpha: 0.12 })
-                .stroke({ color: 0xf4e0a0, width: 1.5, alpha: 0.9, pixelLine: true });
+            const gcx = guia.x! + guia.largura! / 2;
+            const gcy = guia.y! + guia.altura! / 2;
+            const gw = guia.largura! / 2;
+            const gh = guia.altura! / 2;
+            const cantos = [
+                [-gw, -gh],
+                [gw, -gh],
+                [gw, gh],
+                [-gw, gh],
+            ].flatMap(([ux, uy]) => [gcx + ux * cos - uy * sin, gcy + ux * sin + uy * cos]);
+            g.poly(cantos).fill({ color: 0xd4a843, alpha: 0.12 }).stroke({ color: 0xf4e0a0, width: 1.5, alpha: 0.9, pixelLine: true });
         }
 
         // Alça de rotação estilo Roll20 (no topo do token/imagem, perpendicular à borda superior)
@@ -1275,6 +1286,15 @@ export class Cena {
         const a = this.alca!;
         const minimo = this.snapAtivo ? (this.pagina?.tamanho_quadrado ?? 100) : 10;
         const ajustar = (v: number) => (encaixar ? this.snap(v) : v);
+        // Com rotação, o mouse é levado para o referencial do token (desfaz a rotação em torno do centro original).
+        const sel = this.selecionadoId ? this.visuais.get(this.selecionadoId) : null;
+        const rad = (((sel?.dto.dados?.rotacao as number | undefined) ?? 0) * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const c0 = { x: x + w0 / 2, y: y + h0 / 2 };
+        const dx = p.x - c0.x;
+        const dy = p.y - c0.y;
+        p = { x: c0.x + dx * cos + dy * sin, y: c0.y - dx * sin + dy * cos };
         let esq = x;
         let dir = x + w0;
         let topo = y;
@@ -1292,7 +1312,15 @@ export class Cena {
             else base = topo + novaAltura;
         }
 
-        return { x: esq, y: topo, largura: dir - esq, altura: base - topo };
+        const largura = dir - esq;
+        const altura = base - topo;
+        // Centro novo (referencial local) de volta ao mundo: a aresta oposta à alça fica parada na tela.
+        const lx = (esq + dir) / 2 - c0.x;
+        const ly = (topo + base) / 2 - c0.y;
+        const cx = c0.x + lx * cos - ly * sin;
+        const cy = c0.y + lx * sin + ly * cos;
+
+        return { x: cx - largura / 2, y: cy - altura / 2, largura, altura };
     }
 
     // --- régua -----------------------------------------------------------------

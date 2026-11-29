@@ -822,7 +822,12 @@ function aoAlterar(id: number, campos: CamposGeometria, final: boolean, origem?:
         campos.dados = { ...(o.dados ?? {}), ...campos.dados };
     }
     Object.assign(o, campos);
-    if (!final) return;
+    if (!final) {
+        // Gesto em andamento: se chegar uma atualização do servidor no meio, ela não pode desfazer o que o mouse já fez.
+        pendentesObjeto.set(id, { ...(pendentesObjeto.get(id) ?? {}), ...campos });
+
+        return;
+    }
 
     if (o.tipo === 'token' && origem && (campos.x !== undefined || campos.y !== undefined)) {
         const paraX = campos.x ?? o.x;
